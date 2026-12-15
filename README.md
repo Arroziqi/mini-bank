@@ -2,7 +2,7 @@
 
 A scalable, production-ready Fullstack banking application designed to handle high-concurrency environments securely.
 
-Built with **Java Spring Boot 3** and **Vue.js 3**, it utilizes modern transaction safeguards (Optimistic Locking with Retry) and relies on robust data infrastructure (**PostgreSQL** and **Redis**) to prevent data races, ensuring absolute financial consistency.
+Built with **Java Spring Boot 3** and **Vue.js 3**, it utilizes modern transaction safeguards (pessimistic row locking and idempotency keys) and relies on robust data infrastructure (**PostgreSQL** and **Redis**) to prevent data races, ensuring absolute financial consistency.
 
 ---
 
@@ -35,6 +35,7 @@ Built with **Java Spring Boot 3** and **Vue.js 3**, it utilizes modern transacti
 - Robust **JWT-based Authentication** with proper filtering.
 - **Role-based Access Control** (`CUSTOMER` vs `ADMIN`).
 - **Token Blacklist** via Redis for secure logout/force-logout.
+- **Account Ownership Checks**: only the owner can deposit to, withdraw from, or transfer out of an account; transaction details and history are limited to participants and admins.
 
 ### Account Management
 - **Customer Dashboard**: Overview of user accounts and balances.
@@ -126,7 +127,8 @@ cd backend
 ```
 - **Unit Tests**: TransactionService, JwtTokenProvider (Mockito)
 - **Integration Tests**: Auth, Transaction, Admin controllers (MockMvc + H2)
-- **Security Tests**: Authorization rules, JWT filtering
+- **Security Tests**: Authorization rules, JWT filtering, account ownership
+- No running PostgreSQL or Redis is needed (H2 in memory, token blacklist mocked)
 
 ### Frontend Tests (Vitest + Vue Test Utils)
 ```bash

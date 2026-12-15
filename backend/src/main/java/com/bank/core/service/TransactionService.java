@@ -6,8 +6,10 @@ import com.bank.core.model.Account;
 import com.bank.core.model.LedgerEntry;
 import com.bank.core.model.Transaction;
 import com.bank.core.model.TransferStatus;
+import com.bank.core.model.User;
 import com.bank.core.repository.AccountRepository;
 import com.bank.core.repository.TransactionRepository;
+import com.bank.core.security.AccountAccessPolicy;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,13 +30,15 @@ public class TransactionService {
     private final AuditService auditService;
     private final LedgerService ledgerService;
     private final OutboxService outboxService;
+    private final AccountAccessPolicy accessPolicy;
 
     @Transactional
-    public Transaction deposit(String accountNumber, BigDecimal amount) {
+    public Transaction deposit(User currentUser, String accountNumber, BigDecimal amount) {
         log.info("Deposit initiated: account={}, amount={}", accountNumber, amount);
 
         Account account = accountRepository.findByAccountNumberWithLock(accountNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+        accessPolicy.requireOwner(currentUser, account);
 
         BigDecimal oldBalance = account.getBalance();
         account.setBalance(oldBalance.add(amount));
@@ -64,11 +68,12 @@ public class TransactionService {
     }
 
     @Transactional
-    public Transaction withdraw(String accountNumber, BigDecimal amount) {
+    public Transaction withdraw(User currentUser, String accountNumber, BigDecimal amount) {
         log.info("Withdrawal initiated: account={}, amount={}", accountNumber, amount);
 
         Account account = accountRepository.findByAccountNumberWithLock(accountNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+        accessPolicy.requireOwner(currentUser, account);
 
         if (account.getBalance().compareTo(amount) < 0) {
             log.warn("Insufficient balance: account={}, balance={}, requested={}",
@@ -104,7 +109,7 @@ public class TransactionService {
     }
 
     @Transactional
-    public Transaction transfer(String sourceAccountNumber, String targetAccountNumber, BigDecimal amount,
+    public Transaction transfer(User currentUser, String sourceAccountNumber, String targetAccountNumber, BigDecimal amount,
                                 String idempotencyKey, String description) {
         log.info("Transfer initiated: source={}, target={}, amount={}, idempotencyKey={}",
                 sourceAccountNumber, targetAccountNumber, amount, idempotencyKey);
@@ -113,6 +118,8 @@ public class TransactionService {
         if (idempotencyKey != null) {
             Transaction existing = transactionRepository.findByIdempotencyKey(idempotencyKey).orElse(null);
             if (existing != null) {
+                // A key reused by someone else must not reveal the original transfer
+                accessPolicy.requireOwner(currentUser, existing.getSourceAccount());
                 log.info("Idempotent request detected: key={}, existingTxId={}, status={}",
                         idempotencyKey, existing.getId(), existing.getStatus());
                 return existing;
@@ -138,6 +145,7 @@ public class TransactionService {
         Account target = targetAccountNumber.equals(firstAccountNumber) ? first : second;
 
         // 5. Validate
+        accessPolicy.requireOwner(currentUser, source);
         if (source.getBalance().compareTo(amount) < 0) {
             log.warn("Insufficient balance: account={}, balance={}, requested={}",
                     sourceAccountNumber, source.getBalance(), amount);

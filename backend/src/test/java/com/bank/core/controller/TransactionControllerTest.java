@@ -1,5 +1,6 @@
 package com.bank.core.controller;
 
+import com.bank.core.IntegrationTestBase;
 import com.bank.core.dto.AuthDto;
 import com.bank.core.model.Account;
 import com.bank.core.model.User;
@@ -10,25 +11,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Transactional
-class TransactionControllerTest {
+class TransactionControllerTest extends IntegrationTestBase {
 
     @Autowired
     private MockMvc mockMvc;
@@ -91,7 +87,9 @@ class TransactionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").value("Deposit successful"));
+                .andExpect(jsonPath("$.type").value("DEPOSIT"))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+        assertBalance("ACC-123456", "1500.00");
     }
 
     @Test
@@ -104,7 +102,9 @@ class TransactionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").value("Withdrawal successful"));
+                .andExpect(jsonPath("$.type").value("WITHDRAWAL"))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+        assertBalance("ACC-123456", "700.00");
     }
 
     @Test
@@ -146,7 +146,10 @@ class TransactionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").value("Transfer successful"));
+                .andExpect(jsonPath("$.type").value("TRANSFER"))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+        assertBalance("ACC-123456", "800.00");
+        assertBalance("ACC-789012", "700.00");
     }
 
     @Test
@@ -169,5 +172,134 @@ class TransactionControllerTest {
 
         mockMvc.perform(get("/api/v1/transactions/history/ACC-123456"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void withdraw_shouldReturn403ForAnotherUsersAccount() throws Exception {
+        createOtherUsersAccount();
+
+        postTransaction("withdraw", "{\"sourceAccountNumber\":\"ACC-789012\",\"amount\":100}", null)
+                .andExpect(status().isForbidden());
+
+        assertBalance("ACC-789012", "500.00");
+    }
+
+    @Test
+    void deposit_shouldReturn403ForAnotherUsersAccount() throws Exception {
+        createOtherUsersAccount();
+
+        postTransaction("deposit", "{\"sourceAccountNumber\":\"ACC-789012\",\"amount\":100}", null)
+                .andExpect(status().isForbidden());
+
+        assertBalance("ACC-789012", "500.00");
+    }
+
+    @Test
+    void transfer_shouldReturn403WhenSourceBelongsToAnotherUser() throws Exception {
+        createOtherUsersAccount();
+
+        postTransaction("transfer",
+                "{\"sourceAccountNumber\":\"ACC-789012\",\"targetAccountNumber\":\"ACC-123456\",\"amount\":100}", null)
+                .andExpect(status().isForbidden());
+
+        assertBalance("ACC-789012", "500.00");
+        assertBalance("ACC-123456", "1000.00");
+    }
+
+    @Test
+    void transfer_shouldDebitOnceWhenIdempotencyKeyIsRetried() throws Exception {
+        createOtherUsersAccount();
+        String body = "{\"sourceAccountNumber\":\"ACC-123456\",\"targetAccountNumber\":\"ACC-789012\",\"amount\":100}";
+
+        postTransaction("transfer", body, "retry-key").andExpect(status().isOk());
+        postTransaction("transfer", body, "retry-key").andExpect(status().isOk());
+
+        assertBalance("ACC-123456", "900.00");
+        assertBalance("ACC-789012", "600.00");
+    }
+
+    @Test
+    void transactionDetails_shouldBeVisibleOnlyToParticipantsAndAdmins() throws Exception {
+        createOtherUsersAccount();
+        createUser("stranger", User.Role.CUSTOMER);
+        createUser("boss", User.Role.ADMIN);
+        String body = "{\"sourceAccountNumber\":\"ACC-123456\",\"targetAccountNumber\":\"ACC-789012\",\"amount\":100}";
+        String response = postTransaction("transfer", body, "shared-key")
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String url = "/api/v1/transactions/" + objectMapper.readTree(response).get("id").asLong();
+
+        mockMvc.perform(get(url).header("Authorization", userToken)).andExpect(status().isOk());
+        mockMvc.perform(get(url).header("Authorization", tokenFor("targetuser"))).andExpect(status().isOk());
+        mockMvc.perform(get(url).header("Authorization", tokenFor("boss"))).andExpect(status().isOk());
+        mockMvc.perform(get(url).header("Authorization", tokenFor("stranger"))).andExpect(status().isForbidden());
+
+        // Replaying someone else's idempotency key must not return their transfer
+        mockMvc.perform(post("/api/v1/transactions/transfer")
+                        .header("Authorization", tokenFor("stranger"))
+                        .header("Idempotency-Key", "shared-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void history_shouldReturn403ForAnotherUsersAccount() throws Exception {
+        createOtherUsersAccount();
+
+        mockMvc.perform(get("/api/v1/transactions/history/ACC-789012")
+                        .header("Authorization", userToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void accountLookup_shouldNotRevealBalance() throws Exception {
+        createOtherUsersAccount();
+
+        mockMvc.perform(get("/api/v1/accounts/lookup/ACC-789012")
+                        .header("Authorization", userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.holderName").value("targetuser"))
+                .andExpect(jsonPath("$.balance").isEmpty());
+    }
+
+    private ResultActions postTransaction(String action, String body, String idempotencyKey) throws Exception {
+        var request = post("/api/v1/transactions/" + action)
+                .header("Authorization", userToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+        if (idempotencyKey != null) {
+            request.header("Idempotency-Key", idempotencyKey);
+        }
+        return mockMvc.perform(request);
+    }
+
+    private User createUser(String username, User.Role role) {
+        return userRepository.save(User.builder()
+                .username(username)
+                .password(passwordEncoder.encode("password123"))
+                .email(username + "@example.com")
+                .role(role)
+                .build());
+    }
+
+    private void createOtherUsersAccount() {
+        accountRepository.save(Account.builder()
+                .accountNumber("ACC-789012")
+                .balance(new BigDecimal("500.00"))
+                .status(Account.Status.ACTIVE)
+                .user(createUser("targetuser", User.Role.CUSTOMER))
+                .build());
+    }
+
+    private String tokenFor(String username) {
+        User user = userRepository.findByUsername(username).orElseThrow();
+        return "Bearer " + tokenProvider.generateToken(
+                new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
+    }
+
+    private void assertBalance(String accountNumber, String expected) {
+        BigDecimal balance = accountRepository.findByAccountNumber(accountNumber).orElseThrow().getBalance();
+        assertEquals(0, new BigDecimal(expected).compareTo(balance), "balance of " + accountNumber + " was " + balance);
     }
 }

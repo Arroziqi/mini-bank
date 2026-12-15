@@ -54,7 +54,6 @@ public class AccountController {
                 .id(account.getId())
                 .accountNumber(account.getAccountNumber())
                 .holderName(holderName)
-                .balance(account.getBalance())
                 .status(account.getStatus())
                 .build());
     }
