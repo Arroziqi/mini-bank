@@ -22,7 +22,7 @@ const selectAccount = (acc) => {
 
 const fetchHistory = async (accNum) => {
   try {
-    const resp = await api.get(`/transactions/history/${accNum}`);
+    const resp = await api.get(`/transactions/history/${accNum}`, { params: { sort: 'id,desc' } });
     history.value = resp.data.content;
   } catch (err) {
     console.error(err);
@@ -87,7 +87,7 @@ const getCounterparty = (tx) => {
         No transactions yet
       </div>
 
-      <table v-else class="tx-table">
+      <div v-else class="table-scroll"><table class="tx-table">
         <thead>
           <tr>
             <th>Date</th>
@@ -110,7 +110,7 @@ const getCounterparty = (tx) => {
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
     </section>
   </div>
 </template>

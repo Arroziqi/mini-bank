@@ -1,8 +1,12 @@
 # Mini Core Banking System
 
-A scalable, production-ready Fullstack banking application designed to handle high-concurrency environments securely.
+**[Open the live demo](https://arroziqi.github.io/mini-bank/)** (one-click sign-in, no installation)
 
-Built with **Java Spring Boot 3** and **Vue.js 3**, it utilizes modern transaction safeguards (pessimistic row locking and idempotency keys) and relies on robust data infrastructure (**PostgreSQL** and **Redis**) to prevent data races, ensuring absolute financial consistency.
+A full-stack banking application that keeps balances correct when transfers run at the same time or are sent twice.
+
+Built with **Java Spring Boot 3** and **Vue.js 3**, it utilizes modern transaction safeguards (pessimistic row locking and idempotency keys) and relies on robust data infrastructure (**PostgreSQL** and **Redis**) to prevent data races and double spending.
+
+> **About the demo:** GitHub Pages cannot run a JVM. The demo is the real Vue frontend with the Spring Boot API simulated in the browser ([`frontend/src/demo`](frontend/src/demo)), following the same rules. Locking and concurrency are proven by the Java tests and by the end-to-end run on PostgreSQL in [CI](.github/workflows/ci.yml), not by the demo.
 
 ---
 
@@ -136,14 +140,16 @@ cd frontend
 npm run test:run
 ```
 - **Store Tests**: Auth store, Account store
-- **Component Tests**: Login, Register views
+- **Component Tests**: Login, Register, Transfer views
+- **Demo Tests**: rules of the in-browser API used by the live demo
 
 ### E2E Tests
 ```bash
 cd e2e-tests
 node run-tests.js
 ```
-- 14 test scenarios with 38 assertions covering auth, transactions, and admin flows.
+- 14 test scenarios with 38 checks covering auth, transactions, and admin flows.
+- Runs in GitHub Actions on every push, against the API with PostgreSQL 16 and Redis 7.
 
 ---
 

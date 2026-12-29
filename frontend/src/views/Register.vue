@@ -20,7 +20,7 @@ const handleRegister = async () => {
     alert('Registration successful! Please login.');
     router.push('/login');
   } catch (err) {
-    error.value = err.response?.data || 'Registration failed';
+    error.value = err.response?.data?.message || err.response?.data || 'Registration failed';
   } finally {
     loading.value = false;
   }

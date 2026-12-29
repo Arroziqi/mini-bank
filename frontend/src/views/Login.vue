@@ -1,7 +1,10 @@
 <script setup>
-import { ref } from 'vue';
+import { defineAsyncComponent, ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { useRouter } from 'vue-router';
+import { isDemo } from '../lib/session';
+
+const DemoLogins = isDemo ? defineAsyncComponent(() => import('../demo/DemoLogins.vue')) : null;
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -10,6 +13,12 @@ const username = ref('');
 const password = ref('');
 const error = ref('');
 const loading = ref(false);
+
+const signInAs = (name, secret) => {
+  username.value = name;
+  password.value = secret;
+  return handleLogin();
+};
 
 const handleLogin = async () => {
   loading.value = true;
@@ -31,6 +40,8 @@ const handleLogin = async () => {
       <h2>Welcome Back</h2>
       <p>Secure login to your account</p>
       
+      <DemoLogins v-if="isDemo" @pick="signInAs" />
+
       <form @submit.prevent="handleLogin" class="auth-form">
         <div class="form-group">
           <label>Username</label>

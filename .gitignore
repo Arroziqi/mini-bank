@@ -94,6 +94,7 @@ jspm_packages/
 # Production Builds
 frontend/dist/
 frontend/dist-ssr/
+frontend/dist-demo/
 
 # Optional npm cache directory
 .npm/
