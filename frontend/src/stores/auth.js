@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia';
 import api from '../api';
+import { session } from '../lib/session';
 
 export const useAuthStore = defineStore('auth', {
     state: () => ({
-        user: JSON.parse(localStorage.getItem('user')) || null,
-        token: localStorage.getItem('token') || null,
+        user: JSON.parse(session.getItem('user')) || null,
+        token: session.getItem('token') || null,
     }),
     getters: {
         isAuthenticated: (state) => !!state.token,
@@ -15,8 +16,8 @@ export const useAuthStore = defineStore('auth', {
             const resp = await api.post('/auth/login', { username, password });
             this.token = resp.data.token;
             this.user = { username: resp.data.username, role: resp.data.role };
-            localStorage.setItem('token', this.token);
-            localStorage.setItem('user', JSON.stringify(this.user));
+            session.setItem('token', this.token);
+            session.setItem('user', JSON.stringify(this.user));
         },
         async register(username, password, email) {
             await api.post('/auth/register', { username, password, email });
@@ -24,8 +25,8 @@ export const useAuthStore = defineStore('auth', {
         logout() {
             this.token = null;
             this.user = null;
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
+            session.removeItem('token');
+            session.removeItem('user');
         },
     },
 });

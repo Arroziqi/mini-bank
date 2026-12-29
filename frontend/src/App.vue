@@ -1,6 +1,10 @@
 <script setup>
+import { defineAsyncComponent } from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useRouter } from 'vue-router';
+import { isDemo } from './lib/session';
+
+const DemoBanner = isDemo ? defineAsyncComponent(() => import('./demo/DemoBanner.vue')) : null;
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -12,6 +16,7 @@ const logout = () => {
 </script>
 
 <template>
+  <DemoBanner v-if="isDemo" />
   <nav v-if="auth.isAuthenticated" class="navbar">
     <div class="nav-brand">MiniBank</div>
     <div class="nav-links">
@@ -66,6 +71,11 @@ const logout = () => {
   padding: 0.4rem 1rem;
   border-radius: 6px;
   cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .navbar { flex-wrap: wrap; gap: 0.75rem; }
+  .nav-links { gap: 1.25rem; }
 }
 
 .container {

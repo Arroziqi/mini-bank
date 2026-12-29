@@ -22,7 +22,7 @@ const fetchUsers = async () => {
 
 const fetchLogs = async () => {
   try {
-    const resp = await api.get('/admin/audit-logs');
+    const resp = await api.get('/admin/audit-logs', { params: { sort: 'id,desc' } });
     logs.value = resp.data.content;
   } catch (err) {
     console.error(err);
@@ -42,7 +42,7 @@ const fetchLogs = async () => {
     </div>
 
     <div v-if="activeTab === 'users'" class="card">
-      <table class="admin-table">
+      <div class="table-scroll"><table class="admin-table">
         <thead>
           <tr>
             <th>ID</th>
@@ -59,11 +59,11 @@ const fetchLogs = async () => {
             <td>{{ user.role }}</td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
     </div>
 
     <div v-else class="card">
-      <table class="admin-table">
+      <div class="table-scroll"><table class="admin-table">
         <thead>
           <tr>
             <th>Date</th>
@@ -80,7 +80,7 @@ const fetchLogs = async () => {
             <td class="details">{{ log.details }}</td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
     </div>
   </div>
 </template>

@@ -1,8 +1,11 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, defineAsyncComponent } from 'vue';
 import { useAccountStore } from '../stores/account';
 import api from '../api';
 import { useRouter } from 'vue-router';
+import { isDemo } from '../lib/session';
+
+const DemoLedger = isDemo ? defineAsyncComponent(() => import('../demo/DemoLedger.vue')) : null;
 
 const accountStore = useAccountStore();
 const router = useRouter();
@@ -17,6 +20,8 @@ const step = ref('form'); // 'form' | 'confirm' | 'success'
 const transferResult = ref(null);
 const targetLookup = ref(null);
 const looking = ref(false);
+// One key per confirmed transfer: pressing Confirm again after a timeout must not send the money twice
+const idempotencyKey = ref('');
 
 onMounted(async () => {
   await accountStore.fetchMyAccounts();
@@ -73,6 +78,7 @@ const validateAndPreview = async () => {
   }
   looking.value = false;
 
+  idempotencyKey.value = generateIdempotencyKey();
   step.value = 'confirm';
 };
 
@@ -80,12 +86,11 @@ const handleTransfer = async () => {
   loading.value = true;
   error.value = '';
   try {
-    const idempotencyKey = generateIdempotencyKey();
     console.log('[Transfer] Sending request:', {
       source: fromAccount.value,
       target: toAccount.value,
       amount: amount.value,
-      idempotencyKey
+      idempotencyKey: idempotencyKey.value
     });
     const resp = await api.post('/transactions/transfer', {
       sourceAccountNumber: fromAccount.value,
@@ -93,7 +98,7 @@ const handleTransfer = async () => {
       amount: amount.value,
       description: description.value || null,
     }, {
-      headers: { 'Idempotency-Key': idempotencyKey }
+      headers: { 'Idempotency-Key': idempotencyKey.value }
     });
     console.log('[Transfer] Success:', resp.data);
     transferResult.value = resp.data;
@@ -157,7 +162,7 @@ const formatDateTime = (dateStr) => {
 
         <div class="form-group">
           <label>Target Account Number</label>
-          <input v-model="toAccount" type="text" class="input" placeholder="Enter account number" required />
+          <input v-model="toAccount" type="text" class="input" :placeholder="isDemo ? 'ACC-789012 or ACC-123456' : 'Enter account number'" required />
         </div>
 
         <div class="form-group">
@@ -235,19 +240,19 @@ const formatDateTime = (dateStr) => {
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
-              <span>Berhasil</span>
+              <span>Success</span>
             </div>
           </div>
         </div>
 
         <!-- Transaction Type -->
         <div class="transaction-type">
-          <span class="type-label">Transfer Dana</span>
+          <span class="type-label">Funds Transfer</span>
         </div>
 
         <!-- Amount Section -->
         <div class="amount-section">
-          <div class="amount-label">Jumlah Transfer</div>
+          <div class="amount-label">Amount</div>
           <div class="amount-value">Rp{{ transferResult.amount?.toLocaleString('id-ID') }}</div>
         </div>
 
@@ -257,27 +262,27 @@ const formatDateTime = (dateStr) => {
         <!-- Details Grid -->
         <div class="details-grid">
           <div class="detail-item">
-            <div class="detail-label">Dari Rekening</div>
+            <div class="detail-label">From Account</div>
             <div class="detail-value">{{ transferResult.sourceAccountNumber }}</div>
           </div>
           <div class="detail-item">
-            <div class="detail-label">Ke Rekening</div>
+            <div class="detail-label">To Account</div>
             <div class="detail-value">{{ transferResult.targetAccountNumber }}</div>
           </div>
           <div class="detail-item">
-            <div class="detail-label">Penerima</div>
+            <div class="detail-label">Recipient</div>
             <div class="detail-value recipient-name">{{ targetLookup?.holderName || transferResult.targetAccountNumber }}</div>
           </div>
           <div class="detail-item">
-            <div class="detail-label">Transaksi ID</div>
+            <div class="detail-label">Transaction ID</div>
             <div class="detail-value tx-id">#{{ transferResult.id }}</div>
           </div>
           <div class="detail-item">
-            <div class="detail-label">Waktu</div>
+            <div class="detail-label">Time</div>
             <div class="detail-value">{{ formatDateTime(transferResult.createdAt) }}</div>
           </div>
           <div v-if="transferResult.description" class="detail-item full-width">
-            <div class="detail-label">Catatan</div>
+            <div class="detail-label">Note</div>
             <div class="detail-value">{{ transferResult.description }}</div>
           </div>
         </div>
@@ -288,11 +293,11 @@ const formatDateTime = (dateStr) => {
         <!-- Fee Info -->
         <div class="fee-info">
           <div class="fee-row">
-            <span>Biaya Admin</span>
-            <span class="fee-amount">Gratis</span>
+            <span>Admin Fee</span>
+            <span class="fee-amount">Free</span>
           </div>
           <div class="fee-row total">
-            <span>Total Dibayarkan</span>
+            <span>Total Paid</span>
             <span class="total-amount">Rp{{ transferResult.amount?.toLocaleString('id-ID') }}</span>
           </div>
         </div>
@@ -302,7 +307,7 @@ const formatDateTime = (dateStr) => {
 
         <!-- Balance After -->
         <div class="balance-after">
-          <div class="balance-label">Saldo Sekarang</div>
+          <div class="balance-label">Current Balance</div>
           <div class="balance-value">Rp{{ selectedSource?.balance?.toLocaleString('id-ID') }}</div>
         </div>
 
@@ -341,21 +346,22 @@ const formatDateTime = (dateStr) => {
               <rect x="20" y="70" width="10" height="10" fill="black"/>
             </svg>
           </div>
-          <div class="qr-label">Simpan struk ini</div>
+          <div class="qr-label">Keep this receipt</div>
         </div>
 
         <!-- Actions -->
         <div class="receipt-actions">
-          <button class="btn btn-outline" @click="goToDashboard">Kembali ke Beranda</button>
-          <button class="btn btn-primary" @click="makeAnother">Transfer Lagi</button>
+          <button class="btn btn-outline" @click="goToDashboard">Back to Dashboard</button>
+          <button class="btn btn-primary" @click="makeAnother">Transfer Again</button>
         </div>
 
         <!-- Footer -->
         <div class="receipt-footer">
-          <p>Terima kasih telah menggunakan MiniBank</p>
-          <p class="disclaimer">Struk ini sah sebagai bukti transaksi digital. Simpan untuk keperluan record.</p>
+          <p>Thank you for using MiniBank</p>
+          <p class="disclaimer">Portfolio project. No real money is involved.</p>
         </div>
       </div>
+      <DemoLedger v-if="isDemo" :transaction="transferResult" />
     </div>
   </div>
 </template>

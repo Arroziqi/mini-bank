@@ -520,6 +520,7 @@ async function scenarioNetworkTimeout() {
 // ─── MAIN RUNNER ───────────────────────────────────────────────
 async function main() {
   const startTime = Date.now();
+  let fatal = false;
 
   console.log('\x1b[1m');
   console.log('╔══════════════════════════════════════════════════════════╗');
@@ -546,6 +547,7 @@ async function main() {
     await scenarioDepositWithdrawal();
     await scenarioNetworkTimeout();
   } catch (err) {
+    fatal = true;
     console.error('\x1b[31mFatal error:\x1b[0m', err.message);
   }
 
@@ -572,6 +574,9 @@ async function main() {
     });
   }
   console.log('');
+
+  // Let CI fail when a scenario fails or the run stops early
+  if (failCount > 0 || fatal) process.exitCode = 1;
 
   // Generate report
   generateReport(totalTime);

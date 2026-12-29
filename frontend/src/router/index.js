@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
+import { isDemo } from '../lib/session';
 import { useAuthStore } from '../stores/auth';
 
 const routes = [
@@ -39,7 +40,8 @@ const routes = [
 ];
 
 const router = createRouter({
-    history: createWebHistory(),
+    // GitHub Pages has no fallback to index.html for unknown paths
+    history: isDemo ? createWebHashHistory() : createWebHistory(),
     routes,
 });
 

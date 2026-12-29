@@ -164,6 +164,19 @@ class TransactionControllerTest extends IntegrationTestBase {
     }
 
     @Test
+    void history_shouldSortNewestFirst() throws Exception {
+        postTransaction("deposit", "{\"sourceAccountNumber\":\"ACC-123456\",\"amount\":1}", null).andExpect(status().isOk());
+        postTransaction("deposit", "{\"sourceAccountNumber\":\"ACC-123456\",\"amount\":2}", null).andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/transactions/history/ACC-123456")
+                        .header("Authorization", userToken)
+                        .param("sort", "id,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].amount").value(2))
+                .andExpect(jsonPath("$.content[1].amount").value(1));
+    }
+
+    @Test
     void endpoints_shouldReturn401WithoutToken() throws Exception {
         mockMvc.perform(post("/api/v1/transactions/deposit")
                         .contentType(MediaType.APPLICATION_JSON)

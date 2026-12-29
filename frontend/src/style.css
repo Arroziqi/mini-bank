@@ -59,6 +59,14 @@ body {
   color: white;
 }
 
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-scroll :is(th, td) {
+  white-space: nowrap;
+}
+
 .input:focus {
   border-color: var(--accent);
   outline: none;
