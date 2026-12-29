@@ -60,7 +60,7 @@ Built with **Java Spring Boot 3** and **Vue.js 3**, it utilizes modern transacti
 
 ### Admin & Auditing Portal
 - Advanced admin view for user and account monitoring.
-- **Audit Logging System**: Separated transaction logging with `REQUIRES_NEW` propagation.
+- **Audit Logging System**: entries are written in the same transaction as the change they describe.
 
 ---
 

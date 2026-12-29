@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -18,7 +17,12 @@ public class AuditService {
 
     private final AuditLogRepository auditLogRepository;
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /**
+     * Joins the caller's transaction, so an entry exists only if the change it describes was committed.
+     * REQUIRES_NEW would need a second connection while the caller still holds row locks: enough
+     * simultaneous transfers then use up the pool and wait for each other until they time out.
+     */
+    @Transactional
     public void log(String action, String details, User user) {
         AuditLog auditLog = AuditLog.builder()
                 .action(action)
