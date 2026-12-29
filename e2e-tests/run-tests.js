@@ -306,50 +306,51 @@ async function scenarioSelfTransfer() {
 // ─── SCENARIO 8: Concurrent Transfers (Race Condition) ─────────
 async function scenarioConcurrentTransfers() {
   console.log('\n\x1b[1m📋 SCENARIO 8: Concurrent Transfers (Race Condition)\x1b[0m');
-  console.log('   2 transfer simultan dari 1 account - hanya 1 yang boleh berhasil');
+  console.log('   20 transfer simultan, dua arah - saldo akhir harus tepat');
   console.log('   Ini menguji Pessimistic Locking + Deadlock Prevention');
 
-  let balanceBefore;
+  const A = 'ACC-123456';
+  const B = 'ACC-789012';
+  let headersA;
+  let headersB;
+  let before;
+
+  const headersFor = async (username) => {
+    const res = await request('POST', '/auth/login', { username, password: 'user123' });
+    return { Authorization: `Bearer ${res.data.token}` };
+  };
+  const balances = async () => {
+    const [a, b] = await Promise.all([headersA, headersB].map(h => request('GET', '/accounts/my', null, h)));
+    return { a: a.data[0].balance, b: b.data[0].balance };
+  };
+
   await test('Cek saldo sebelum concurrent transfer', async () => {
-    const res = await request('GET', '/accounts/my', null, authHeaders());
-    const acc = res.data.find(a => a.accountNumber === 'ACC-123456');
-    balanceBefore = acc.balance;
+    headersA = await headersFor('user1');
+    headersB = await headersFor('user2');
+    before = await balances();
   });
 
-  await test('Kirim 3 transfer simultan dari ACC-123456', async () => {
-    const amount = 50;
-    const promises = [];
+  await test('Kirim 20 transfer simultan (10 per arah) - semua harus berhasil', async () => {
+    const send = (from, to, amount, headers, i) => request('POST', '/transactions/transfer', {
+      sourceAccountNumber: from,
+      targetAccountNumber: to,
+      amount,
+      description: `E2E Test - Concurrent #${i}`,
+    }, { ...headers, 'Idempotency-Key': `e2e-concurrent-${Date.now()}-${from}-${i}` });
 
-    for (let i = 0; i < 3; i++) {
-      promises.push(
-        request('POST', '/transactions/transfer', {
-          sourceAccountNumber: 'ACC-123456',
-          targetAccountNumber: 'ACC-789012',
-          amount,
-          description: `E2E Test - Concurrent #${i + 1}`,
-        }, {
-          ...authHeaders(),
-          'Idempotency-Key': `e2e-concurrent-${Date.now()}-${i}`,
-        })
-      );
-    }
+    const responses = await Promise.all(Array.from({ length: 10 }, (_, i) => [
+      send(A, B, 10, headersA, i),
+      send(B, A, 4, headersB, i),
+    ]).flat());
 
-    const responses = await Promise.all(promises);
-    const successes = responses.filter(r => r.status === 200);
-    const failures = responses.filter(r => r.status !== 200);
-
-    console.log(`    \x1b[90m→ ${successes.length} succeeded, ${failures.length} failed\x1b[0m`);
-
-    // Dengan pessimistic locking, seharusnya semua berhasil karena menunggu giliran
-    // (tidak seperti optimistic locking yang bisa gagal)
-    // Tapi kita verifikasi tidak ada overspending
-    assert(successes.length >= 1, 'At least 1 transfer should succeed');
+    const failed = responses.filter(r => r.status !== 200);
+    assertEqual(failed.length, 0, `Failed transfers: ${JSON.stringify(failed.map(r => r.data))}`);
   });
 
-  await test('Verifikasi saldo tidak negatif', async () => {
-    const res = await request('GET', '/accounts/my', null, authHeaders());
-    const acc = res.data.find(a => a.accountNumber === 'ACC-123456');
-    assertGreaterThan(acc.balance, -1, 'Balance should never go negative');
+  await test('Verifikasi saldo tepat, tidak ada update yang hilang', async () => {
+    const after = await balances();
+    assertEqual(after.a, before.a - 60, 'Source balance must change by exactly 10×10 - 10×4');
+    assertEqual(after.b, before.b + 60, 'Target balance must change by exactly 10×10 - 10×4');
   });
 }
 
